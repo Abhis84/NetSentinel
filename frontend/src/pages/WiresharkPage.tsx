@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { formatBytes, Panel } from '../components/ui';
+import { maskSensitiveText } from '../components/DecryptionHelperModal';
 
 type SubTab = 'packets' | 'expert' | 'conversations' | 'hierarchy' | 'objects' | 'bookmarks';
 
@@ -46,9 +47,20 @@ const QUICK_FILTERS = [
 interface Props {
   selectedSessionId: number | null;
   onSessionChange: (id: number | null) => void;
+  maskSensitive?: boolean;
+  onToggleMask?: () => void;
+  initialFilter?: string;
+  onClearInitialFilter?: () => void;
 }
 
-export const WiresharkPage: React.FC<Props> = ({ selectedSessionId, onSessionChange }) => {
+export const WiresharkPage: React.FC<Props> = ({
+  selectedSessionId,
+  onSessionChange,
+  maskSensitive = true,
+  onToggleMask,
+  initialFilter = '',
+  onClearInitialFilter,
+}) => {
   const [sessions, setSessions] = useState<Array<{ id: number; name: string; source_type: string; size_bytes: number; packet_count: number }>>([]);
   const [activeSid, setActiveSid] = useState<number | null>(selectedSessionId);
   const [tab, setTab] = useState<SubTab>('packets');
@@ -134,6 +146,15 @@ export const WiresharkPage: React.FC<Props> = ({ selectedSessionId, onSessionCha
   useEffect(() => {
     loadSessions();
   }, [selectedSessionId]);
+
+  useEffect(() => {
+    if (initialFilter) {
+      setDisplayFilter(initialFilter);
+      setAppliedFilter(initialFilter);
+      setTab('packets');
+      onClearInitialFilter?.();
+    }
+  }, [initialFilter]);
 
   const loadPackets = async (sid: number | null, flt: string) => {
     if (!sid) return;
@@ -941,6 +962,18 @@ export const WiresharkPage: React.FC<Props> = ({ selectedSessionId, onSessionCha
                 )}
               </div>
               <div className="flex items-center gap-2">
+                {onToggleMask && (
+                  <button
+                    onClick={onToggleMask}
+                    className={`rounded border px-2 py-1 text-[10px] font-semibold ${
+                      maskSensitive
+                        ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-200'
+                        : 'border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    Mask Auth & Cookies: {maskSensitive ? 'ON' : 'OFF'}
+                  </button>
+                )}
                 {(['ascii', 'hex'] as const).map((m) => (
                   <button
                     key={m}
@@ -968,7 +1001,7 @@ export const WiresharkPage: React.FC<Props> = ({ selectedSessionId, onSessionCha
                   <div className="mb-1 text-[10px] font-semibold uppercase opacity-75">
                     {c.direction === 'client' ? `Client → Server (${c.bytes} B)` : `Server → Client (${c.bytes} B)`}
                   </div>
-                  {c.content}
+                  {streamMode === 'ascii' ? maskSensitiveText(c.content, maskSensitive) : c.content}
                 </div>
               ))}
               {streamData && streamData.chunks.length === 0 && (

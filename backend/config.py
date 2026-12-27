@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     # Optional LAN API Token / UI PIN (empty = disabled for local dev)
     api_token: str = ""
 
+    # Optional per-session TLS/QUIC decryption defaults (strictly OFF / metadata-only by default)
+    decryption_enabled: bool = False
+    decryption_redact_sensitive_headers: bool = True
+    decryption_auto_clear_on_session_end: bool = True
+    decryption_key_ttl_minutes: int = 60
+
     # Flow windowing
     flow_window_seconds: int = 5
     flow_slide_seconds: int = 5

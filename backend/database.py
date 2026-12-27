@@ -86,6 +86,17 @@ def init_db(target_engine: Engine | None = None) -> None:
         if "ja4s" not in alert_cols:
             conn.execute(text("ALTER TABLE alerts ADD COLUMN ja4s VARCHAR(64)"))
 
+        dk_cols = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(decryption_keys)")).fetchall()
+        }
+        if "session_id" not in dk_cols:
+            conn.execute(text("ALTER TABLE decryption_keys ADD COLUMN session_id INTEGER"))
+        if "pin_to_profile" not in dk_cols:
+            conn.execute(text("ALTER TABLE decryption_keys ADD COLUMN pin_to_profile BOOLEAN NOT NULL DEFAULT 0"))
+        if "auto_clear_on_session_end" not in dk_cols:
+            conn.execute(text("ALTER TABLE decryption_keys ADD COLUMN auto_clear_on_session_end BOOLEAN NOT NULL DEFAULT 1"))
+
 
 def get_db() -> Generator[Session, None, None]:
     """FastAPI dependency yielding a database session."""

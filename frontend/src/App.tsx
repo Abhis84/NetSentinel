@@ -40,6 +40,9 @@ import { WiresharkPage } from './pages/WiresharkPage';
 import { WorkbenchPage } from './pages/WorkbenchPage';
 import { LiteModePage } from './pages/LiteModePage';
 import { OnboardingWizard } from './components/OnboardingWizard';
+import { DecryptionHelperModal } from './components/DecryptionHelperModal';
+
+type UIMode = 'home' | 'guided' | 'pro';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -71,9 +74,45 @@ export default function App() {
   const [colorblind, setColorblind] = useState(false);
   const [contrast, setContrast] = useState(1.0);
   const [iconScale, setIconScale] = useState(1.0);
-  const [liteMode, setLiteMode] = useState(false);
-  const [wizardOpen, setWizardOpen] = useState(false);
+  const [uiMode, setUiMode] = useState<UIMode>(() => {
+    try {
+      const saved = window.localStorage.getItem('ns_ui_mode') as UIMode | null;
+      return saved === 'home' || saved === 'guided' || saved === 'pro' ? saved : 'guided';
+    } catch {
+      return 'guided';
+    }
+  });
+  const [wizardOpen, setWizardOpen] = useState<boolean>(() => {
+    try {
+      return !window.localStorage.getItem('ns_onboarding_done');
+    } catch {
+      return false;
+    }
+  });
+  const [decryptOpen, setDecryptOpen] = useState(false);
+  const [maskSensitive, setMaskSensitive] = useState(true); // Default ON for safe lab viewing
+  const [hasTlsKey, setHasTlsKey] = useState(false);
+  const [pendingFilter, setPendingFilter] = useState<string>('');
   const mainRef = useRef<HTMLElement>(null);
+
+  const changeUiMode = (mode: UIMode) => {
+    setUiMode(mode);
+    try {
+      window.localStorage.setItem('ns_ui_mode', mode);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    fetch('/api/suite/decryption-keys')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const list = d?.items || [];
+        setHasTlsKey(list.some((k: { enabled?: boolean; protocol?: string }) => k.enabled && k.protocol?.toLowerCase() === 'tls'));
+      })
+      .catch(() => {});
+  }, [decryptOpen]);
   const toastRef = useRef<HTMLDivElement>(null);
 
   // Smooth inertia scrolling across dashboard views (Locomotive Scroll v5)
@@ -302,16 +341,37 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* 3-Tier UI Mode Switcher */}
+            <div className="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px] font-medium">
+              {([
+                { id: 'home', label: 'Home / Student' },
+                { id: 'guided', label: 'Guided Lab' },
+                { id: 'pro', label: 'SOC Pro' },
+              ] as const).map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => changeUiMode(m.id)}
+                  className={`rounded-md px-2 py-1 transition ${
+                    uiMode === m.id
+                      ? 'bg-cyan-500/20 text-cyan-200'
+                      : 'text-slate-400 hover:text-slate-100'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
             <button
-              onClick={() => setLiteMode((m) => !m)}
-              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                liteMode
+              onClick={() => setDecryptOpen(true)}
+              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                hasTlsKey
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-                  : 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
+                  : 'border-amber-500/35 bg-amber-500/10 text-amber-200 hover:border-amber-400'
               }`}
-              title="Toggle between simple Lite Mode and full SOC Pro workspace"
+              title="Open Lab Decryption Helper & Mask Auth/Cookies setting"
             >
-              {liteMode ? 'Lite Mode' : 'SOC Pro'}
+              {hasTlsKey ? 'Decrypted' : 'Encrypted (Metadata Only)'}
             </button>
 
             <button
@@ -377,8 +437,28 @@ export default function App() {
         </header>
 
         <main ref={mainRef} className="flex-1 p-4 lg:p-6">
-          {liteMode ? (
-            <LiteModePage summary={summary} onSwitchPro={() => setLiteMode(false)} />
+          {(uiMode === 'home' || uiMode === 'guided') && page === 'overview' ? (
+            <LiteModePage
+              summary={summary}
+              tier={uiMode}
+              hasTlsKey={hasTlsKey}
+              onSwitchPro={() => changeUiMode('pro')}
+              onOpenDecryptHelper={() => setDecryptOpen(true)}
+              onOpenFilter={(expr) => {
+                setPendingFilter(expr);
+                setPage('wireshark');
+              }}
+              onStartDemo={async () => {
+                try {
+                  const res = await api.startReplay({ file_name: 'mixed_attack_lab.pcap', source: 'sample', speed: 5 });
+                  setSelectedSessionId(res.session_id);
+                  showToast(`Demo capture started (Session #${res.session_id})`);
+                  refreshData(res.session_id);
+                } catch (e) {
+                  showToast(e instanceof Error ? e.message : 'Demo replay failed');
+                }
+              }}
+            />
           ) : (
             <>
           {page === 'overview' && (
@@ -406,6 +486,10 @@ export default function App() {
             <WiresharkPage
               selectedSessionId={selectedSessionId}
               onSessionChange={setSelectedSessionId}
+              maskSensitive={maskSensitive}
+              onToggleMask={() => setMaskSensitive((m) => !m)}
+              initialFilter={pendingFilter}
+              onClearInitialFilter={() => setPendingFilter('')}
             />
           )}
           {page === 'workbench' && (
@@ -455,6 +539,7 @@ export default function App() {
       <OnboardingWizard
         open={wizardOpen}
         onClose={() => setWizardOpen(false)}
+        onStartLive={(iface) => handleStartLive(iface)}
         onStartDemo={async () => {
           try {
             const res = await api.startReplay({ file_name: 'mixed_attack_lab.pcap', source: 'sample', speed: 5 });
@@ -465,6 +550,14 @@ export default function App() {
             showToast(e instanceof Error ? e.message : 'Demo replay failed');
           }
         }}
+      />
+
+      <DecryptionHelperModal
+        open={decryptOpen}
+        onClose={() => setDecryptOpen(false)}
+        sessionId={selectedSessionId}
+        maskSensitive={maskSensitive}
+        onToggleMask={() => setMaskSensitive((m) => !m)}
       />
 
       {/* Live Toast */}

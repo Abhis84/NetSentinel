@@ -15,8 +15,14 @@ from backend.database import get_db
 from backend.models import CaptureSession, DecryptionKey, PacketBookmark
 
 
-def _load_active_prefs(db: Session) -> dict[str, str]:
-    keys = list(db.scalars(select(DecryptionKey).where(DecryptionKey.enabled.is_(True))).all())
+def _load_active_prefs(db: Session, session_id: int | None = None) -> dict[str, str]:
+    """Return sharkd decryption prefs ONLY for keys scoped to this session_id or explicitly pinned."""
+    stmt = select(DecryptionKey).where(DecryptionKey.enabled.is_(True))
+    if session_id is not None:
+        stmt = stmt.where((DecryptionKey.session_id == session_id) | (DecryptionKey.pin_to_profile.is_(True)))
+    else:
+        stmt = stmt.where(DecryptionKey.pin_to_profile.is_(True))
+    keys = list(db.scalars(stmt).all())
     prefs: dict[str, str] = {}
     for k in keys:
         proto = (k.protocol or "").lower()
@@ -110,7 +116,7 @@ def filtered_packets(
     sess, pcap = _get_session_pcap(db, session_id)
     try:
         if engine != "tshark" and sharkd_pool.is_available():
-            prefs = _load_active_prefs(db)
+            prefs = _load_active_prefs(db, sess.id)
             res = ws_eng.sharkd_query_frames(pcap, display_filter=display_filter, limit=limit, offset=offset, conf_prefs=prefs)
         else:
             res = ws_eng.query_filtered_packets(pcap, display_filter=display_filter, limit=limit, offset=offset)
@@ -130,7 +136,7 @@ def get_frame_dissection(
     sess, pcap = _get_session_pcap(db, session_id)
     try:
         if sharkd_pool.is_available():
-            prefs = _load_active_prefs(db)
+            prefs = _load_active_prefs(db, sess.id)
             data = ws_eng.sharkd_dissect_frame(pcap, frame_number, include_bytes=include_bytes, conf_prefs=prefs)
         else:
             data = ws_eng.dissect_frame(pcap, frame_number)
@@ -171,8 +177,15 @@ def sharkd_pool_status():
 @router.get("/status/{session_id}")
 def sharkd_session_status(session_id: int, db: Session = Depends(get_db)):
     sess, pcap = _get_session_pcap(db, session_id)
-    sd = sharkd_pool.get_session(pcap, conf_prefs=_load_active_prefs(db))
-    return {"session_id": sess.id, "engine": "sharkd", **sd.status_cache}
+    prefs = _load_active_prefs(db, sess.id)
+    sd = sharkd_pool.get_session(pcap, conf_prefs=prefs)
+    has_key = "tls.keylog_file" in prefs
+    return {
+        "session_id": sess.id,
+        "engine": "sharkd",
+        "decryption_badge": "Decrypted (Key Attached)" if has_key else "Encrypted (Metadata Only)",
+        **sd.status_cache,
+    }
 
 
 @router.post("/frame/{frame_number}/comment")

@@ -524,8 +524,14 @@ def run_lua(script_id: int, session_id: int | None = Query(default=None), db: Se
 
 # --- 9. Phase 2 Persistent sharkd Routes (Keys Upload, Follow, EO/RTP, Graphs, Conf, Plugins) ---
 
-def _active_sharkd_prefs(db: Session) -> dict[str, str]:
-    keys = list(db.scalars(select(DecryptionKey).where(DecryptionKey.enabled.is_(True))).all())
+def _active_sharkd_prefs(db: Session, session_id: int | None = None) -> dict[str, str]:
+    """Return decryption prefs strictly for the specified session_id or explicitly pinned profile keys."""
+    stmt = select(DecryptionKey).where(DecryptionKey.enabled.is_(True))
+    if session_id is not None:
+        stmt = stmt.where((DecryptionKey.session_id == session_id) | (DecryptionKey.pin_to_profile.is_(True)))
+    else:
+        stmt = stmt.where(DecryptionKey.pin_to_profile.is_(True))
+    keys = list(db.scalars(stmt).all())
     prefs: dict[str, str] = {}
     for k in keys:
         proto = (k.protocol or "").lower()
@@ -547,6 +553,9 @@ async def upload_key_file(
     protocol: str = Form(...),
     name: str = Form(...),
     key_type: str = Form(default="keylog_file"),
+    session_id: int | None = Form(default=None),
+    pin_to_profile: bool = Form(default=False),
+    auto_clear_on_session_end: bool = Form(default=True),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
@@ -564,17 +573,74 @@ async def upload_key_file(
     except OSError:
         pass
     obj = DecryptionKey(
+        session_id=session_id,
+        pin_to_profile=bool(pin_to_profile),
+        auto_clear_on_session_end=bool(auto_clear_on_session_end),
         protocol=protocol.lower().strip(),
         name=name.strip()[:120],
         key_type=key_type.strip()[:48],
         key_value=str(dest),
         enabled=True,
-        notes=f"Uploaded key file: {Path(file.filename or '').name}",
+        notes=f"Uploaded key file: {Path(file.filename or '').name} (bytes={len(data)})",
     )
     db.add(obj)
     db.commit()
     db.refresh(obj)
-    return {"id": obj.id, "protocol": obj.protocol, "name": obj.name, "stored_path": dest.name, "enabled": obj.enabled}
+    return {
+        "id": obj.id,
+        "session_id": obj.session_id,
+        "pin_to_profile": obj.pin_to_profile,
+        "auto_clear_on_session_end": obj.auto_clear_on_session_end,
+        "protocol": obj.protocol,
+        "name": obj.name,
+        "stored_path": dest.name,
+        "enabled": obj.enabled,
+    }
+
+
+@router.get("/keys/session/{session_id}/status")
+def session_decryption_status(session_id: int, db: Session = Depends(get_db)):
+    prefs = _active_sharkd_prefs(db, session_id)
+    has_key = "tls.keylog_file" in prefs or "wlan.enable_decryption" in prefs
+    return {
+        "session_id": session_id,
+        "badge": "Decrypted (Key Attached)" if has_key else "Encrypted (Metadata Only)",
+        "decryption": {
+            "enabled": has_key,
+            "keylog_path": Path(prefs["tls.keylog_file"]).name if "tls.keylog_file" in prefs else None,
+            "redact_sensitive_headers": settings.decryption_redact_sensitive_headers,
+            "auto_clear_on_session_end": settings.decryption_auto_clear_on_session_end,
+        },
+    }
+
+
+@router.post("/keys/session/{session_id}/clear")
+def clear_session_keys(session_id: int, db: Session = Depends(get_db)):
+    """Delete all non-pinned decryption keys and .key files attached to a session."""
+    rows = list(
+        db.scalars(
+            select(DecryptionKey).where(
+                DecryptionKey.session_id == session_id,
+                DecryptionKey.pin_to_profile.is_(False),
+            )
+        ).all()
+    )
+    removed = 0
+    for r in rows:
+        p = Path(r.key_value)
+        try:
+            if p.is_file() and p.resolve().is_relative_to(settings.keys_path.resolve()):
+                p.unlink(missing_ok=True)
+        except OSError:
+            pass
+        db.delete(r)
+        removed += 1
+    db.commit()
+    return {
+        "session_id": session_id,
+        "removed_keys": removed,
+        "badge": "Encrypted (Metadata Only)",
+    }
 
 
 @router.get("/follow")
@@ -583,10 +649,11 @@ def sharkd_follow(
     follow: str = Query(default="HTTP"),  # TCP | UDP | TLS | HTTP | HTTP2 | HTTP3
     filter: str = Query(default="tcp.stream==0"),
     mode: str = Query(default="ascii"),  # ascii | utf8 | hex
+    redact: bool = Query(default=True),
     db: Session = Depends(get_db),
 ):
     sess, pcap = _resolve_pcap(db, session_id)
-    prefs = _active_sharkd_prefs(db)
+    prefs = _active_sharkd_prefs(db, sess.id)
     try:
         sd = sharkd_pool.get_session(pcap, conf_prefs=prefs)
         raw = sd.follow(follow.upper(), filter)
@@ -600,20 +667,25 @@ def sharkd_follow(
             text = " ".join(f"{b:02x}" for b in raw_bytes)
         elif mode == "utf8":
             text = raw_bytes.decode("utf-8", errors="replace")
+            if redact:
+                text = suite.redact_sensitive_headers(text, True)
         else:
             text = "".join(chr(b) if 32 <= b <= 126 or b in (9, 10, 13) else "." for b in raw_bytes)
+            if redact:
+                text = suite.redact_sensitive_headers(text, True)
         payloads.append({
             "frame": p.get("n"),
             "direction": "server" if p.get("s") else "client",
             "bytes": len(raw_bytes),
             "content": text,
-            "base64": b64,
+            "redacted": bool(redact and mode != "hex"),
         })
     return {
         "session_id": sess.id,
         "follow": follow.upper(),
         "filter": filter,
         "mode": mode,
+        "redact_sensitive_headers": bool(redact),
         "client": f"{raw.get('chost', '')}:{raw.get('cport', '')}",
         "server": f"{raw.get('shost', '')}:{raw.get('sport', '')}",
         "cbytes": raw.get("cbytes", 0),

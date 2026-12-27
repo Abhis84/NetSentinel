@@ -239,11 +239,14 @@ class DecryptionKey(Base):
     __tablename__ = "decryption_keys"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    pin_to_profile: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     protocol: Mapped[str] = mapped_column(String(32), nullable=False, index=True)  # tls|wlan|ipsec|isakmp|kerberos|snmpv3
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     key_type: Mapped[str] = mapped_column(String(48), nullable=False)  # keylog_file|wpa-pwd|wpa-psk|wep|esp_sa|keytab|usm
     key_value: Mapped[str] = mapped_column(Text, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    auto_clear_on_session_end: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

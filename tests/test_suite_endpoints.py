@@ -98,7 +98,7 @@ def test_phase2_keys_follow_taps_plugins_and_pcap_edit(client):
     fake_keylog = b"CLIENT_RANDOM 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
     kup = client.post(
         "/api/suite/keys",
-        data={"protocol": "tls", "name": "test_keylog", "key_type": "keylog_file"},
+        data={"protocol": "tls", "name": "test_keylog", "key_type": "keylog_file", "session_id": str(sid)},
         files={"file": ("sslkey.log", fake_keylog, "text/plain")},
     )
     assert kup.status_code == 200

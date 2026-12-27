@@ -54,32 +54,25 @@ brew install --cask wireshark-chmodbpf
 
 ---
 
-## Quick Start (Zero Privileges Needed)
+## Quick Start (One Command — Single Port)
 
-### 1. Backend Setup
 ```bash
-cp .env.example .env
-python3.13 -m venv .venv          # or python3.12 / python3
-.venv/bin/pip install -r requirements.txt
-
-# Generate 6 synthetic sample PCAPs & train bootstrap ML models
-.venv/bin/python scripts/generate_sample_pcaps.py
-PYTHONPATH=. .venv/bin/python ml/train.py
-
-# Start FastAPI server (auto-initializes SQLite & auto-trains if artifacts missing)
-.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+python3 start.py
 ```
-API docs are available at `http://127.0.0.1:8000/docs`.
+This automatically checks your `.venv` and Wireshark tools (`tshark`, `dumpcap`, `sharkd`, `editcap`, `mergecap`, `zstd`), serves **both the API and the built React UI** on **`http://127.0.0.1:8000`**, and opens your browser (no Node.js required at runtime).
 
-### 2. Frontend Setup
+### Docker (1-Command Lab Deployment)
 ```bash
-cd frontend
-npm install
-npm run dev
+docker compose up --build
 ```
-Open **`http://localhost:5173`**.
+*(Uses `network_mode: host` with `NET_RAW` / `NET_ADMIN` capabilities on Linux.)*
 
-*(You can also use `./scripts/run_backend.sh` and `./scripts/run_frontend.sh`.)*
+### Optional Developer Mode (Hot Reload)
+If you are actively editing React code:
+```bash
+./scripts/run_backend.sh    # API on http://127.0.0.1:8000
+./scripts/run_frontend.sh   # Vite dev server on http://localhost:5173
+```
 
 ---
 

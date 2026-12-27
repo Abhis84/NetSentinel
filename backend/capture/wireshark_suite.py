@@ -598,6 +598,17 @@ def checksum_status_summary(pcap_path: Path) -> dict[str, int]:
     return counts
 
 
+def redact_sensitive_headers(text: str, enabled: bool = True) -> str:
+    """Redact Authorization, Cookie, Set-Cookie, Bearer tokens, and secret query/form values."""
+    if not enabled or not text:
+        return text
+    out = re.sub(r"(?i)((?:Authorization|Proxy-Authorization)\s*:\s*)[^\r\n]+", r"\1[MASKED]", text)
+    out = re.sub(r"(?i)((?:Cookie|Set-Cookie)\s*:\s*)[^\r\n]+", r"\1[MASKED]", out)
+    out = re.sub(r"(?i)(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", r"\1[MASKED]", out)
+    out = re.sub(r"(?i)((?:api[_-]?key|token|sessionid|password|secret)\s*=\s*)[^&\s\r\n\"']+", r"\1[MASKED]", out)
+    return out
+
+
 def build_decryption_options(keys: list[Any]) -> list[str]:
     """Translate enabled SQLite decryption_keys into TShark `-o` options."""
     opts: list[str] = []

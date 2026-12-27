@@ -8,6 +8,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
+class DecryptionConfig(BaseModel):
+    """Per-session TLS/QUIC decryption policy (disabled / metadata-only by default)."""
+    enabled: bool = False
+    keylog_path: str | None = None
+    redact_sensitive_headers: bool = True
+    auto_clear_on_session_end: bool = True
+
+
 class CaptureStartRequest(BaseModel):
     interface: str | None = Field(default=None, max_length=128)
     interfaces: list[str] | None = Field(default=None)
@@ -17,6 +25,7 @@ class CaptureStartRequest(BaseModel):
     compress: bool | None = Field(default=None)
     ring_filesize_kb: int | None = Field(default=None, ge=100, le=1048576)
     ring_files: int | None = Field(default=None, ge=2, le=100)
+    decryption: DecryptionConfig = Field(default_factory=DecryptionConfig)
 
 
 class ReplayStartRequest(BaseModel):
