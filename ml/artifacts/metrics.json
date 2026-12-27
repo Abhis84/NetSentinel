@@ -1,0 +1,169 @@
+{
+  "trained_at": "2026-12-27T10:15:48.530357+00:00",
+  "dataset_source": "synthetic_bootstrap",
+  "is_synthetic": true,
+  "warning": "Model trained on synthetic bootstrap data. Metrics demonstrate pipeline correctness and must NOT be interpreted as real-world benchmark performance.",
+  "sample_count": 2500,
+  "train_count": 1850,
+  "test_count": 650,
+  "labels": [
+    "Normal",
+    "PortScan",
+    "SYNFlood",
+    "DoS",
+    "DNSAnomaly"
+  ],
+  "rf_accuracy": 1.0,
+  "rf_precision_macro": 1.0,
+  "rf_recall_macro": 1.0,
+  "rf_f1_macro": 1.0,
+  "per_class_metrics": {
+    "Normal": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "PortScan": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 200
+    },
+    "SYNFlood": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "DoS": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 200
+    },
+    "DNSAnomaly": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 50
+    }
+  },
+  "confusion_matrix": {
+    "labels": [
+      "Normal",
+      "PortScan",
+      "SYNFlood",
+      "DoS",
+      "DNSAnomaly"
+    ],
+    "matrix": [
+      [
+        100,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        200,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        100,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        200,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        50
+      ]
+    ]
+  },
+  "feature_importances": [
+    {
+      "feature": "iat_mean",
+      "importance": 0.07272
+    },
+    {
+      "feature": "syn_count",
+      "importance": 0.07226
+    },
+    {
+      "feature": "syn_synack_ratio",
+      "importance": 0.0693
+    },
+    {
+      "feature": "byte_rate",
+      "importance": 0.06752
+    },
+    {
+      "feature": "byte_count",
+      "importance": 0.06535
+    },
+    {
+      "feature": "dns_avg_subdomain_entropy",
+      "importance": 0.05327
+    },
+    {
+      "feature": "packet_rate",
+      "importance": 0.04472
+    },
+    {
+      "feature": "iat_std",
+      "importance": 0.04464
+    },
+    {
+      "feature": "dns_unusual_type_ratio",
+      "importance": 0.04281
+    },
+    {
+      "feature": "packet_count",
+      "importance": 0.04175
+    },
+    {
+      "feature": "unique_dst_ports",
+      "importance": 0.0386
+    },
+    {
+      "feature": "syn_ratio",
+      "importance": 0.03581
+    },
+    {
+      "feature": "dns_max_subdomain_entropy",
+      "importance": 0.03359
+    },
+    {
+      "feature": "dns_nxdomain_ratio",
+      "importance": 0.03351
+    },
+    {
+      "feature": "dns_query_count",
+      "importance": 0.03317
+    }
+  ],
+  "if_contamination": 0.08,
+  "if_score_calibration": {
+    "low": -0.12186,
+    "high": 0.08692
+  },
+  "onnx_exported": {
+    "rf": true,
+    "if": true
+  }
+}

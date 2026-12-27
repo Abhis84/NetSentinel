@@ -1,0 +1,11 @@
+// NetSentinel Custom JSONC Theme
+{
+  "name": "NetSentinel Cyber Dark",
+  "mode": "dark",
+  "accent": "#22d3ee",
+  "surface": "#0b101d",
+  "background": "#090d16",
+  "contrast": 1.0,
+  "colorblindSafe": false,
+  "iconScale": 1.0
+}

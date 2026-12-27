@@ -1,0 +1,60 @@
+// NetSentinel Packet Coloring Rules (JSONC format)
+// Rules are evaluated top-to-bottom; first matching rule wins.
+[
+  {
+    "name": "Bad TCP / Reset",
+    "filter": "tcp.flags.reset == 1 || tcp.analysis.retransmission",
+    "bg": "rgba(244, 63, 94, 0.18)",
+    "fg": "#ffe4e6",
+    "border": "#f43f5e",
+    "enabled": true
+  },
+  {
+    "name": "TCP SYN Scan / Handshake",
+    "filter": "tcp.flags.syn == 1 && tcp.flags.ack == 0",
+    "bg": "rgba(251, 191, 36, 0.13)",
+    "fg": "#fef3c7",
+    "border": "#fbbf24",
+    "enabled": true
+  },
+  {
+    "name": "HTTP Traffic",
+    "filter": "http",
+    "bg": "rgba(16, 185, 129, 0.10)",
+    "fg": "#d1fae5",
+    "border": "#34d399",
+    "enabled": true
+  },
+  {
+    "name": "TLS / QUIC Encrypted",
+    "filter": "tls || quic",
+    "bg": "rgba(139, 92, 246, 0.10)",
+    "fg": "#ede9fe",
+    "border": "#a78bfa",
+    "enabled": true
+  },
+  {
+    "name": "DNS Queries & Responses",
+    "filter": "dns",
+    "bg": "rgba(14, 165, 233, 0.10)",
+    "fg": "#e0f2fe",
+    "border": "#38bdf8",
+    "enabled": true
+  },
+  {
+    "name": "ICMP Control",
+    "filter": "icmp || icmpv6",
+    "bg": "rgba(234, 179, 8, 0.10)",
+    "fg": "#fef9c3",
+    "border": "#facc15",
+    "enabled": true
+  },
+  {
+    "name": "ARP Discovery",
+    "filter": "arp",
+    "bg": "rgba(100, 116, 139, 0.22)",
+    "fg": "#e2e8f0",
+    "border": "#94a3b8",
+    "enabled": true
+  }
+]
