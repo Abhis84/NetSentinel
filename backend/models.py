@@ -313,3 +313,17 @@ class MLFeedbackSample(Base):
     features_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     used_in_training: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PcapAnalysis(Base):
+    """Persisted forensic & traffic-health report summary for a capture session (no raw packet bloat)."""
+    __tablename__ = "pcap_analyses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("capture_sessions.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_format: Mapped[str] = mapped_column(String(32), nullable=False, default="pcap")
+    report_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

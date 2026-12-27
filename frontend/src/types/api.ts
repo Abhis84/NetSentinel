@@ -251,3 +251,99 @@ export interface WSEvent {
   type: 'packet_batch' | 'metrics_tick' | 'alert' | 'session_status' | 'pong';
   data: Record<string, unknown>;
 }
+
+export interface PcapAnalysisReport {
+  session_id: number;
+  generated_at: string;
+  summary_headline: string;
+  integrity: {
+    file_name: string;
+    format: string;
+    sha256: string;
+    size_bytes: number;
+    packet_count: number;
+    duration_seconds: number;
+    link_layer: string;
+    snaplen: string | null;
+    interfaces: string[];
+    capture_comments: string[];
+    truncation_warning: boolean;
+    dropped_packets: number;
+    out_of_order_packets: number;
+    duplicate_packets: number;
+    capinfos_raw: string;
+  };
+  protocols: {
+    hierarchy: Array<{ protocol: string; depth: number; frames: number; bytes: number; pct: number }>;
+    top_conversations: Array<{
+      src?: string;
+      dst?: string;
+      frames_in?: number;
+      frames_out?: number;
+      total_frames?: number;
+      total_bytes?: number;
+      duration?: number;
+    }>;
+    top_endpoints: Array<{
+      address?: string;
+      packets?: number;
+      bytes?: number;
+      vendor?: string;
+      ip_scope?: string;
+    }>;
+  };
+  diagnostics: {
+    rate_buckets: Array<{ bucket_sec: number; packets: number; bytes: number }>;
+    iat_stats_ms: Record<string, number>;
+    tcp_retransmissions: number;
+    tcp_duplicate_acks: number;
+    tcp_zero_windows: number;
+    tcp_resets: number;
+    tcp_fins: number;
+    tcp_syns: number;
+    tcp_synacks: number;
+    rst_fin_ratio: number;
+    avg_rtt_ms: number | null;
+  };
+  applications: {
+    dns_total_queries: number;
+    dns_nxdomain_count: number;
+    dns_nxdomain_ratio: number;
+    dns_unusual_qtypes: Record<string, number>;
+    dns_max_query_len: number;
+    dns_high_entropy_count: number;
+    dns_samples: Array<{ query: string; qtype: string; rcode: number | null; entropy: number }>;
+    tls_sni_hosts: Array<{ server_name: string; count: number }>;
+    extracted_objects: Record<string, unknown>;
+    decryption_enabled: boolean;
+    decryption_badge: string;
+    redact_sensitive_headers: boolean;
+  };
+  findings: Array<{
+    alert_id: number;
+    alert_type: string;
+    severity: string;
+    src_ip: string;
+    dst_ip: string | null;
+    dst_port: number | null;
+    detection_source: string;
+    composite_score: number;
+    count: number;
+    first_seen: string | null;
+    last_seen: string | null;
+    mitre_tactic: string;
+    mitre_technique_id: string;
+    title: string;
+    explanation: string;
+    inspector_filter: string;
+    remediation: {
+      advice?: string;
+      commands?: {
+        linux_ufw?: string;
+        linux_iptables?: string;
+        windows_netsh?: string;
+      };
+      links?: Record<string, string>;
+    };
+  }>;
+}

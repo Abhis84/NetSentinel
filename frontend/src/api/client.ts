@@ -331,4 +331,10 @@ export const api = {
 
   wsDeleteBookmark: (bookmarkId: number) =>
     request(`/api/wireshark/bookmarks/${bookmarkId}`, { method: 'DELETE' }),
+
+  analyzePcap: (sessionId: number) =>
+    request<import('../types/api').PcapAnalysisReport>(`/api/pcap/${sessionId}/analyze`, { method: 'POST' }),
+
+  getPcapAnalysis: (sessionId: number) =>
+    request<import('../types/api').PcapAnalysisReport>(`/api/pcap/${sessionId}/analysis`),
 };

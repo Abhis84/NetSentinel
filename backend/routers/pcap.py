@@ -19,11 +19,12 @@ from backend.capture.pcap_analyzer import (
     resolve_pcap_path,
     save_uploaded_pcap,
 )
+from backend.capture.pcap_forensics import PcapAnalysisReport, run_detailed_analysis
 from backend.capture.replay_engine import replay_engine
 from backend.capture.sharkd_client import sharkd_pool
 from backend.config import settings
 from backend.database import get_db
-from backend.models import CaptureSession, PacketBookmark
+from backend.models import CaptureSession, PacketBookmark, PcapAnalysis
 from backend.schemas import ReplayStartRequest
 
 
@@ -231,3 +232,52 @@ def merge_pcap_captures(payload: PcapMergeRequest, db: Session = Depends(get_db)
         raise HTTPException(status_code=400, detail=(proc.stderr or "mergecap failed").strip())
     new_sess, stats = analyze_pcap_file(db, out_path, f"Merged ({len(paths)} captures)", "upload")
     return {"session_id": new_sess.id, "file_name": out_name, "stats": stats}
+
+
+@router.post("/pcap/{session_id}/analyze", response_model=PcapAnalysisReport)
+def analyze_session_pcap(session_id: int, db: Session = Depends(get_db)):
+    """Run non-destructive 5-section forensic & traffic-health analysis and persist summary in SQLite."""
+    import json
+    from sqlalchemy import select
+
+    sess = db.get(CaptureSession, session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    try:
+        report = run_detailed_analysis(db, sess)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Detailed analysis failed: {exc}") from exc
+
+    existing = db.scalar(select(PcapAnalysis).where(PcapAnalysis.session_id == session_id))
+    serialized = report.model_dump_json()
+    if existing:
+        existing.sha256 = report.integrity.sha256
+        existing.file_format = report.integrity.format
+        existing.report_json = serialized
+    else:
+        db.add(
+            PcapAnalysis(
+                session_id=session_id,
+                sha256=report.integrity.sha256,
+                file_format=report.integrity.format,
+                report_json=serialized,
+            )
+        )
+    db.commit()
+    return report
+
+
+@router.get("/pcap/{session_id}/analysis", response_model=PcapAnalysisReport)
+def get_session_analysis(session_id: int, db: Session = Depends(get_db)):
+    """Retrieve a previously persisted forensic analysis report for a capture session."""
+    import json
+    from sqlalchemy import select
+
+    existing = db.scalar(select(PcapAnalysis).where(PcapAnalysis.session_id == session_id))
+    if not existing:
+        raise HTTPException(status_code=404, detail="No detailed analysis found for this session. POST /api/pcap/{id}/analyze first.")
+    return PcapAnalysisReport(**json.loads(existing.report_json))

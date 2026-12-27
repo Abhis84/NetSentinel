@@ -520,11 +520,17 @@ export default function App() {
           {page === 'ips' && <SuspiciousIpsPage />}
           {page === 'pcap' && (
             <PcapLabPage
+              sessions={sessions}
+              selectedSessionId={selectedSessionId}
               replayState={replay || null}
               onReplayStarted={(sid) => {
                 setSelectedSessionId(sid);
                 setLivePackets([]);
                 showToast(`Replay started (Session #${sid})`);
+              }}
+              onOpenInspectorFilter={(expr) => {
+                setPendingFilter(expr);
+                setPage('wireshark');
               }}
               onRefresh={() => refreshData()}
             />
